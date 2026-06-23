@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Civiline - Monitor TV</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        margin: 0;
+        padding: 30px;
+        background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+        display: flex;
+        height: 100vh;
+        gap: 30px;
+        overflow: hidden;
+        color: #1d1d1f;
+      }
+      .glass-panel {
+        background: rgba(255, 255, 255, 0.35);
+        backdrop-filter: blur(25px);
+        -webkit-backdrop-filter: blur(25px);
+        border-radius: 28px;
+        border: 1px solid rgba(255, 255, 255, 0.45);
+        box-shadow: 0 15px 35px rgba(0, 0, 0, 0.04);
+      }
+      /* Kiri */
+      .main-display {
+        flex: 2;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+        position: relative;
+      }
+      .main-display .tag {
+        font-size: 32px;
+        font-weight: 700;
+        color: #515154;
+        letter-spacing: -0.5px;
+        margin: 0;
+      }
+      .main-display .current-number {
+        font-size: 210px;
+        font-weight: 800;
+        color: #0071e3;
+        margin: 10px 0;
+        font-family: -apple-system, monospace;
+        letter-spacing: -4px;
+        animation: iosPulse 2.5s infinite ease-in-out;
+      }
+      .main-display .sub-tag {
+        font-size: 24px;
+        color: #6e6e73;
+        font-weight: 500;
+        margin: 0;
+      }
+      /* Kanan */
+      .sidebar-display {
+        flex: 1;
+        padding: 30px;
+        display: flex;
+        flex-direction: column;
+      }
+      .sidebar-display h3 {
+        margin: 0 0 20px 0;
+        font-size: 24px;
+        font-weight: 700;
+        text-align: center;
+        padding-bottom: 15px;
+        border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+      }
+      .queue-list {
+        overflow-y: auto;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding-right: 4px;
+      }
+      .queue-list::-webkit-scrollbar {
+        width: 5px;
+      }
+      .queue-list::-webkit-scrollbar-thumb {
+        background: rgba(0, 0, 0, 0.1);
+        border-radius: 10px;
+      }
+
+      .queue-item {
+        background: rgba(255, 255, 255, 0.5);
+        border: 1px solid rgba(255, 255, 255, 0.6);
+        padding: 16px;
+        border-radius: 18px;
+        font-size: 36px;
+        text-align: center;
+        font-family: monospace;
+        font-weight: 700;
+        color: #333336;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.01);
+        animation: iosPop 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+      }
+      .empty-state {
+        text-align: center;
+        color: #86868b;
+        font-size: 20px;
+        margin-top: 40px;
+      }
+      .branding {
+        position: absolute;
+        bottom: 25px;
+        font-size: 14px;
+        color: #86868b;
+        font-weight: 600;
+        letter-spacing: 0.5px;
+      }
+
+      @keyframes iosPop {
+        from {
+          opacity: 0;
+          transform: scale(0.96);
+        }
+        to {
+          opacity: 1;
+          transform: scale(1);
+        }
+      }
+      @keyframes iosPulse {
+        0% {
+          transform: scale(1);
+          filter: drop-shadow(0 0 0px rgba(0, 113, 227, 0));
+        }
+        50% {
+          transform: scale(1.02);
+          filter: drop-shadow(0 4px 15px rgba(0, 113, 227, 0.15));
+        }
+        100% {
+          transform: scale(1);
+          filter: drop-shadow(0 0 0px rgba(0, 113, 227, 0));
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <audio id="bell-sound" src="/bell.mp3" preload="auto"></audio>
+
+    <div class="glass-panel main-display">
+      <p class="tag">SEDANG DIPANGGIL</p>
+      <div id="current-call" class="current-number">-</div>
+      <p class="sub-tag">SILAHKAN MENUJU LOKET PELAYANAN</p>
+      <div class="branding">CIVILINE • DINAS SOSIAL KOTA BANDUNG</div>
+    </div>
+
+    <div class="glass-panel sidebar-display">
+      <h3>DAFTAR TUNGGU</h3>
+      <div class="queue-list" id="waiting-list"></div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+      const socket = io();
+      const bell = document.getElementById("bell-sound");
+
+      function playAnnouncement(queueNumber) {
+        if (!queueNumber || queueNumber === "-") return;
+        const parts = queueNumber.split("-");
+        const prefix = parts[0];
+        const number = Number.parseInt(parts[1], 10);
+        const textToSpeak = `Nomor antrean, ${prefix}, ${number}. Silahkan menuju kursi pelayanan.`;
+
+        bell
+          .play()
+          .then(() => {
+            setTimeout(() => {
+              const utterance = new SpeechSynthesisUtterance(textToSpeak);
+              utterance.lang = "id-ID";
+              utterance.rate = 0.95;
+              globalThis.speechSynthesis.speak(utterance);
+            });
+          }, 1000)
+          .catch(() => {
+            const utterance = new SpeechSynthesisUtterance(textToSpeak);
+            utterance.lang = "id-ID";
+            globalThis.speechSynthesis.speak(utterance);
+          });
+      }
+
+      function refreshData() {
+        fetch("/api/tickets/monitor")
+          .then((res) => res.json())
+          .then((data) => {
+            document.getElementById("current-call").innerText =
+              data.current_calling;
+            const container = document.getElementById("waiting-list");
+            container.innerHTML = "";
+            if (!data.waiting_list || data.waiting_list.length === 0) {
+              container.innerHTML =
+                '<div class="empty-state">Belum ada antrean</div>';
+            } else {
+              data.waiting_list.forEach((num) => {
+                const div = document.createElement("div");
+                div.className = "queue-item";
+                div.innerText = num;
+                container.appendChild(div);
+              });
+            }
+          });
+      }
+
+      refreshData();
+      socket.on("update_screen", refreshData);
+      socket.on("play_audio", (data) => {
+        playAnnouncement(data.queue_number);
+      });
+    </script>
+  </body>
+</html>
