@@ -34,25 +34,39 @@
         flex-direction: column;
         justify-content: center;
         align-items: center;
+        gap: 20px;
       }
       .card {
-        padding: 40px;
+        padding: 35px;
         text-align: center;
         width: 100%;
         max-width: 360px;
       }
       h2 {
-        font-size: 15px;
+        font-size: 14px;
         color: #6e6e73;
         margin: 0 0 10px 0;
         font-weight: 600;
         letter-spacing: 0.5px;
       }
+      .select-loket {
+        width: 100%;
+        padding: 12px;
+        border-radius: 12px;
+        border: 1px solid rgba(0, 0, 0, 0.1);
+        background: rgba(255, 255, 255, 0.7);
+        font-size: 15px;
+        font-weight: 600;
+        color: #1d1d1f;
+        outline: none;
+        margin-bottom: 20px;
+        cursor: pointer;
+      }
       .status-number {
         font-size: 68px;
         font-weight: 800;
-        color: #34c759;
-        margin: 10px 0 30px 0;
+        color: #0071e3;
+        margin: 10px 0 25px 0;
         font-family: -apple-system, monospace;
         background: rgba(255, 255, 255, 0.6);
         padding: 16px;
@@ -72,13 +86,15 @@
         transition: all 0.3s cubic-bezier(0.25, 1, 0.5, 1);
         box-shadow: 0 4px 15px rgba(52, 199, 89, 0.25);
       }
-      .btn-apple-green:hover {
+      .btn-apple-green:hover:not(:disabled) {
         background: #28b04c;
         transform: translateY(-2px);
         box-shadow: 0 6px 20px rgba(52, 199, 89, 0.35);
       }
-      .btn-apple-green:active {
-        transform: translateY(0);
+      .btn-apple-green:disabled {
+        background: #aeaeae;
+        box-shadow: none;
+        cursor: not-allowed;
       }
 
       /* Kanan */
@@ -149,9 +165,26 @@
   <body>
     <div class="control-panel">
       <div class="glass-panel card">
+        <h2>PILIH LOKET TUGAS</h2>
+        <select
+          id="loket-select"
+          class="select-loket"
+          onchange="saveLoketPreference()"
+        >
+          <option value="">-- Silakan Pilih Loket --</option>
+          <option value="1">Loket 1</option>
+          <option value="2">Loket 2</option>
+          <option value="3">Loket 3</option>
+        </select>
+
         <h2>ANTREAN BERIKUTNYA</h2>
         <div id="next-queue" class="status-number">-</div>
-        <button class="btn-apple-green" onclick="callNext()">
+        <button
+          id="btn-call"
+          class="btn-apple-green"
+          onclick="callNext()"
+          disabled
+        >
           Panggil Berikutnya
         </button>
       </div>
@@ -165,6 +198,7 @@
             <tr>
               <th>Jam</th>
               <th>Nomor Tiket</th>
+              <th>Loket</th>
               <th>Status</th>
             </tr>
           </thead>
@@ -176,6 +210,31 @@
     <script src="/socket.io/socket.io.js"></script>
     <script>
       const socket = io();
+      let currentCounter = "";
+
+      // Load konfigurasi simpanan loket saat halaman dimuat
+      window.onload = function () {
+        const savedCounter = localStorage.getItem("civiline_counter_id");
+        if (savedCounter) {
+          document.getElementById("loket-select").value = savedCounter;
+          currentCounter = savedCounter;
+          document.getElementById("btn-call").disabled = false;
+        }
+        refresh();
+      };
+
+      function saveLoketPreference() {
+        const select = document.getElementById("loket-select");
+        currentCounter = select.value;
+        if (currentCounter) {
+          localStorage.setItem("civiline_counter_id", currentCounter);
+          document.getElementById("btn-call").disabled = false;
+        } else {
+          localStorage.removeItem("civiline_counter_id");
+          document.getElementById("btn-call").disabled = true;
+        }
+        refresh();
+      }
 
       function checkNextQueue() {
         fetch("/api/tickets/next")
@@ -193,7 +252,7 @@
             const tbody = document.getElementById("ticket-table-body");
             tbody.innerHTML = "";
             if (data.length === 0) {
-              tbody.innerHTML = `<tr><td colspan="3" style="text-align:center; color:#86868b;">Belum ada antrean.</td></tr>`;
+              tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#86868b;">Belum ada antrean.</td></tr>`;
               return;
             }
             data.forEach((ticket) => {
@@ -207,26 +266,33 @@
                 statusText = "Selesai";
               }
 
+              const infoLoket = ticket.counter_number
+                ? `Loket ${ticket.counter_number}`
+                : "-";
+
               tbody.innerHTML += `
-                            <tr>
-                                <td>${ticket.jam}</td>
-                                <td style="font-weight: 700; font-size: 16px;">${ticket.queue_number}</td>
-                                <td><span class="badge ${badgeClass}">${statusText}</span></td>
-                            </tr>
-                        `;
+                <tr>
+                    <td>${ticket.jam}</td>
+                    <td style="font-weight: 700; font-size: 16px;">${ticket.queue_number}</td>
+                    <td><span style="font-weight: 600; color: #555;">${infoLoket}</span></td>
+                    <td><span class="badge ${badgeClass}">${statusText}</span></td>
+                </tr>
+              `;
             });
           });
       }
 
       function callNext() {
-        socket.emit("call_queue");
+        if (!currentCounter) return;
+        // Mengirimkan info loket pemanggil ke server
+        socket.emit("call_queue", { counter_number: parseInt(currentCounter) });
       }
+
       function refresh() {
         checkNextQueue();
         loadTicketTable();
       }
 
-      refresh();
       socket.on("update_screen", refresh);
     </script>
   </body>

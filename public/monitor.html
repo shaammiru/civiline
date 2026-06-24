@@ -45,19 +45,20 @@
         margin: 0;
       }
       .main-display .current-number {
-        font-size: 210px;
+        font-size: 240px; /* Sedikit diperbesar karena murni angka tanpa prefix */
         font-weight: 800;
         color: #0071e3;
-        margin: 10px 0;
+        margin: 5px 0;
         font-family: -apple-system, monospace;
         letter-spacing: -4px;
         animation: iosPulse 2.5s infinite ease-in-out;
       }
       .main-display .sub-tag {
-        font-size: 24px;
-        color: #6e6e73;
-        font-weight: 500;
+        font-size: 36px; /* Diperbesar agar teks penunjuk Loket terbaca sangat jelas */
+        color: #34c759; /* Diubah ke warna hijau Apple agar kontras dan memikat mata */
+        font-weight: 700;
         margin: 0;
+        letter-spacing: -0.5px;
       }
       /* Kanan */
       .sidebar-display {
@@ -150,7 +151,7 @@
     <div class="glass-panel main-display">
       <p class="tag">SEDANG DIPANGGIL</p>
       <div id="current-call" class="current-number">-</div>
-      <p class="sub-tag">SILAHKAN MENUJU LOKET PELAYANAN</p>
+      <p id="target-counter" class="sub-tag">SILAKAN MENUJU LOKET PELAYANAN</p>
       <div class="branding">CIVILINE • DINAS SOSIAL KOTA BANDUNG</div>
     </div>
 
@@ -164,12 +165,14 @@
       const socket = io();
       const bell = document.getElementById("bell-sound");
 
-      function playAnnouncement(queueNumber) {
+      // Fungsi Pengumuman Suara Adaptif (Menerima Nomor Tiket dan Nomor Loket)
+      function playAnnouncement(queueNumber, counterNumber) {
         if (!queueNumber || queueNumber === "-") return;
-        const parts = queueNumber.split("-");
-        const prefix = parts[0];
-        const number = Number.parseInt(parts[1], 10);
-        const textToSpeak = `Nomor antrean, ${prefix}, ${number}. Silahkan menuju kursi pelayanan.`;
+
+        // Konversi string "005" menjadi angka biasa 5 agar mesin Google TTS mengejanya dengan alami ("lima", bukan "nol nol lima")
+        const spokenNumber = Number.parseInt(queueNumber, 10);
+
+        const textToSpeak = `Nomor antrean, ${spokenNumber}. Silakan menuju ke loket, ${counterNumber}.`;
 
         bell
           .play()
@@ -177,13 +180,14 @@
             setTimeout(() => {
               const utterance = new SpeechSynthesisUtterance(textToSpeak);
               utterance.lang = "id-ID";
-              utterance.rate = 0.95;
+              utterance.rate = 0.88;
               globalThis.speechSynthesis.speak(utterance);
-            });
-          }, 1000)
+            }, 1200);
+          })
           .catch(() => {
             const utterance = new SpeechSynthesisUtterance(textToSpeak);
             utterance.lang = "id-ID";
+            utterance.rate = 0.88;
             globalThis.speechSynthesis.speak(utterance);
           });
       }
@@ -192,8 +196,21 @@
         fetch("/api/tickets/monitor")
           .then((res) => res.json())
           .then((data) => {
+            // 1. Update Tampilan Nomor
             document.getElementById("current-call").innerText =
               data.current_calling;
+
+            // 2. Update Tampilan Deskripsi Tujuan Loket secara Dinamis
+            const subTag = document.getElementById("target-counter");
+            if (data.current_counter && data.current_counter !== "-") {
+              subTag.innerText = `SILAKAN MENUJU LOKET ${data.current_counter}`;
+              subTag.style.color = "#34c759"; // Warna hijau penunjuk loket aktif
+            } else {
+              subTag.innerText = "SILAKAN MENUJU LOKET PELAYANAN";
+              subTag.style.color = "#6e6e73"; // Reset abu-abu jika kosong
+            }
+
+            // 3. Update Render Sisa Daftar Tunggu
             const container = document.getElementById("waiting-list");
             container.innerHTML = "";
             if (!data.waiting_list || data.waiting_list.length === 0) {
@@ -210,10 +227,15 @@
           });
       }
 
+      // Load data awal saat aplikasi dimuat
       refreshData();
+
+      // Sinkronisasi realtime screen
       socket.on("update_screen", refreshData);
+
+      // Mendengarkan trigger suara yang melempar objek data { queue_number, counter_number } dari server.ts
       socket.on("play_audio", (data) => {
-        playAnnouncement(data.queue_number);
+        playAnnouncement(data.queue_number, data.counter_number);
       });
     </script>
   </body>
